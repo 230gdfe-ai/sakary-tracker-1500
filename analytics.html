@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Домашний учёт финансов — Аналитика</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Фиксированный фоновый mesh + SVG-шум -->
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-mesh"></div>
+    <svg class="bg-noise" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+      <filter id="noise-filter">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>
+      </filter>
+      <rect width="100%" height="100%" filter="url(#noise-filter)"/>
+    </svg>
+  </div>
+
+  <!-- Инлайновый SVG-спрайт (24x24, stroke-width="1.8", stroke-linecap="round") -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <defs>
+      <!-- Категории расходов -->
+      <symbol id="icon-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>
+      </symbol>
+      <symbol id="icon-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 2L4.5 13.5H12L11 22l8.5-11.5H12L13 2z"/>
+      </symbol>
+      <symbol id="icon-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 11a1.5 1.5 0 0 0 1.5 1.2h7.6a1.5 1.5 0 0 0 1.45-1.15L20 8H6.3"/>
+      </symbol>
+      <symbol id="icon-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+      </symbol>
+      <symbol id="icon-bus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="4" width="16" height="14" rx="3"/><path d="M4 11h16"/><path d="M8 18v2"/><path d="M16 18v2"/><circle cx="8" cy="14.5" r="1"/><circle cx="16" cy="14.5" r="1"/>
+      </symbol>
+      <symbol id="icon-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>
+      </symbol>
+      <symbol id="icon-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20.5s-7.5-4.7-9.2-9C1.6 8.3 3.7 5 7 5c2 0 3.7 1.1 5 2.7C13.3 6.1 15 5 17 5c3.3 0 5.4 3.3 4.2 6.5-1.7 4.3-9.2 9-9.2 9z"/>
+      </symbol>
+      <symbol id="icon-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16"/><path d="M17 4v16"/><path d="M3 9h4"/><path d="M3 15h4"/><path d="M17 9h4"/><path d="M17 15h4"/>
+      </symbol>
+      <symbol id="icon-shirt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8.5 4l3.5 2 3.5-2 4.5 3-2 4.5-2.5-1V20h-9v-9.5l-2.5 1L2 7l6.5-3z"/>
+      </symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+      </symbol>
+      <symbol id="icon-coffee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M16 10h2a3 3 0 0 1 0 6h-2"/><path d="M7 4v2"/><path d="M11 4v2"/><path d="M15 4v2"/>
+      </symbol>
+      <symbol id="icon-dots" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>
+      </symbol>
+
+      <!-- Категории доходов -->
+      <symbol id="icon-briefcase" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>
+      </symbol>
+      <symbol id="icon-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>
+      </symbol>
+      <symbol id="icon-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3z"/>
+      </symbol>
+      <symbol id="icon-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 8l-5 4 5 4"/><path d="M16 8l5 4-5 4"/><path d="M14 5l-4 14"/>
+      </symbol>
+      <symbol id="icon-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8v13"/><path d="M12 8H8.5a2.5 2.5 0 1 1 0-5C11 3 12 8 12 8z"/><path d="M12 8h3.5a2.5 2.5 0 1 0 0-5C13 3 12 8 12 8z"/>
+      </symbol>
+      <symbol id="icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 1 1 0 12h-3"/>
+      </symbol>
+      <symbol id="icon-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 20V6"/><path d="M4 20h16"/><path d="M8 15l4-4 3 3 5-6"/>
+      </symbol>
+
+      <!-- UI иконки -->
+      <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M4.93 19.07l1.41-1.41"/><path d="M17.66 6.34l1.41-1.41"/>
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>
+      </symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14"/><path d="M5 12h14"/>
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>
+      </symbol>
+      <symbol id="icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 20h16"/>
+      </symbol>
+      <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </symbol>
+      <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/>
+      </symbol>
+      <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 6L6 18"/><path d="M6 6l12 12"/>
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 13l4 4L19 7"/>
+      </symbol>
+      <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 9l6 6 6-6"/>
+      </symbol>
+      <symbol id="icon-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6"/>
+      </symbol>
+      <symbol id="icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18l6-6-6-6"/>
+      </symbol>
+      <symbol id="icon-grip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="17" r="1"/><circle cx="15" cy="17" r="1"/>
+      </symbol>
+      <symbol id="icon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>
+      </symbol>
+      <symbol id="icon-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/>
+      </symbol>
+      <symbol id="icon-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18"/><path d="M16 14h2.5"/>
+      </symbol>
+      <symbol id="icon-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Фиксированная шапка -->
+  <header class="app-header">
+    <div class="header-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="3"/>
+            <path d="M3 10h18"/>
+            <circle cx="16.5" cy="14.5" r="1.5"/>
+          </svg>
+        </span>
+        <span class="brand-title">Домашний учёт финансов</span>
+      </a>
+
+      <nav class="header-nav" aria-label="Навигация по разделам">
+        <a href="index.html" class="nav-link">Главная</a>
+        <a href="transactions.html" class="nav-link">Транзакции</a>
+        <a href="analytics.html" class="nav-link is-active">Аналитика</a>
+      </nav>
+
+      <div class="header-actions">
+        <label class="sr-only" for="currency-select">Валюта</label>
+        <select id="currency-select" class="select-control header-currency" title="Валюта отображения">
+          <option value="RUB">₽ RUB</option>
+          <option value="USD">$ USD</option>
+          <option value="EUR">€ EUR</option>
+          <option value="KZT">₸ KZT</option>
+        </select>
+
+        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Переключить тему" title="Переключить тему">
+          <svg class="icon theme-icon-moon" width="20" height="20"><use href="#icon-moon"/></svg>
+          <svg class="icon theme-icon-sun" width="20" height="20"><use href="#icon-sun"/></svg>
+        </button>
+
+        <div class="dropdown header-export">
+          <button type="button" id="export-dropdown-btn" class="btn btn-ghost" aria-expanded="false" aria-haspopup="menu">
+            <svg class="icon" width="18" height="18"><use href="#icon-download"/></svg>
+            <span>Экспорт</span>
+            <svg class="icon" width="16" height="16"><use href="#icon-chevron-down"/></svg>
+          </button>
+          <div id="export-dropdown-menu" class="dropdown-menu" role="menu" hidden>
+            <button type="button" class="dropdown-item" role="menuitem" data-export="json">Экспорт JSON (бэкап)</button>
+            <button type="button" class="dropdown-item" role="menuitem" data-export="csv">Экспорт CSV (Excel)</button>
+          </div>
+        </div>
+
+        <button type="button" id="header-import-btn" class="btn btn-ghost header-import">
+          <svg class="icon" width="18" height="18"><use href="#icon-upload"/></svg>
+          <span>Импорт</span>
+        </button>
+
+        <button type="button" id="header-add-btn" class="btn btn-primary">
+          <svg class="icon" width="18" height="18"><use href="#icon-plus"/></svg>
+          <span>Добавить</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Баннер недоступности хранилища -->
+  <div id="storage-banner" class="storage-banner" role="alert" hidden>
+    <svg class="icon" width="18" height="18"><use href="#icon-alert"/></svg>
+    <span>Хранилище недоступно: данные не сохранятся после закрытия вкладки</span>
+  </div>
+
+  <!-- Скрытый input для импорта JSON -->
+  <input type="file" id="import-file-input" accept=".json,application/json" hidden>
+
+  <main class="app-main">
+<section id="analytics" class="section section-analytics" aria-labelledby="analytics-heading">
+      <div class="section-head">
+        <span class="eyebrow">Статистика</span>
+        <h2 id="analytics-heading" class="section-title">Аналитика</h2>
+      </div>
+
+      <div class="analytics-grid">
+        <article class="card analytics-card">
+          <h3 class="card-title">Расходы по категориям</h3>
+          <p class="card-subtitle">За выбранный период фильтров</p>
+          <div id="donut-container" class="donut-container"></div>
+        </article>
+
+        <article class="card analytics-card">
+          <h3 class="card-title">Доходы и расходы за 6 месяцев</h3>
+          <p class="card-subtitle">Нажмите на месяц для фильтрации</p>
+          <div id="barchart-container" class="barchart-container"></div>
+        </article>
+
+        <article class="card analytics-card analytics-card--wide">
+          <h3 class="card-title">Топ категорий расходов</h3>
+          <p class="card-subtitle">Топ-5 за активный период</p>
+          <div id="top-categories-container" class="top-categories-list"></div>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Футер данных -->
+  <footer class="app-footer">
+    <div class="footer-inner">
+      <div class="footer-info">
+        <p>Данные хранятся только в вашем браузере (localStorage). При очистке данных браузера история будет удалена.</p>
+        <p class="footer-meta">
+          <span id="footer-op-count">0 операций</span>
+          <span aria-hidden="true">·</span>
+          <span id="footer-last-saved">последнее сохранение: —</span>
+        </p>
+      </div>
+      <div class="footer-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-export="json">Экспорт JSON</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-export="csv">Экспорт CSV</button>
+        <button type="button" id="footer-import-btn" class="btn btn-ghost btn-sm">Импорт JSON</button>
+        <button type="button" id="reset-demo-btn" class="btn btn-ghost btn-sm btn-danger-text">
+          <svg class="icon" width="16" height="16"><use href="#icon-rotate"/></svg>
+          <span>Сбросить демо-данные</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Мобильный FAB -->
+  <button type="button" id="fab-add-btn" class="fab" aria-label="Добавить операцию">
+    <svg class="icon" width="24" height="24"><use href="#icon-plus"/></svg>
+  </button>
+
+  <!-- Drawer (детали / редактирование / мобильная форма) -->
+  <div id="drawer-scrim" class="scrim" hidden></div>
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-header">
+      <h2 id="drawer-title" class="drawer-title">Операция</h2>
+      <button type="button" id="drawer-close-btn" class="icon-btn" aria-label="Закрыть панель">
+        <svg class="icon" width="20" height="20"><use href="#icon-x"/></svg>
+      </button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- Confirm Modal -->
+  <div id="modal-scrim" class="scrim" hidden></div>
+  <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="modal-header">
+      <h2 id="confirm-title" class="modal-title">Подтверждение</h2>
+      <button type="button" id="confirm-close-btn" class="icon-btn" aria-label="Закрыть">
+        <svg class="icon" width="20" height="20"><use href="#icon-x"/></svg>
+      </button>
+    </div>
+    <p id="confirm-message" class="modal-message"></p>
+    <div class="modal-actions">
+      <button type="button" id="confirm-cancel-btn" class="btn btn-ghost">Отмена</button>
+      <button type="button" id="confirm-ok-btn" class="btn btn-danger">Удалить</button>
+    </div>
+  </div>
+
+  <!-- Import Modal -->
+  <div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
+    <div class="modal-header">
+      <h2 id="import-title" class="modal-title">Импорт данных</h2>
+      <button type="button" id="import-close-btn" class="icon-btn" aria-label="Закрыть">
+        <svg class="icon" width="20" height="20"><use href="#icon-x"/></svg>
+      </button>
+    </div>
+    <p id="import-summary" class="modal-message"></p>
+    <div class="modal-actions modal-actions--wrap">
+      <button type="button" id="import-cancel-btn" class="btn btn-ghost">Отмена</button>
+      <button type="button" id="import-merge-btn" class="btn btn-primary">Добавить к текущим</button>
+      <button type="button" id="import-replace-btn" class="btn btn-danger">Заменить всё</button>
+    </div>
+  </div>
+
+  <!-- Tooltip для графиков -->
+  <div id="chart-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+
+  <!-- Стек тостов -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-relevant="additions removals"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
