@@ -1,0 +1,21 @@
+{
+  "name": "salary-tracker-backend",
+  "version": "1.1.0",
+  "description": "Backend на Node.js и Turso (libSQL / SQLite) для веб-приложения «Домашний учёт финансов»",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "node scripts/turso-init.js",
+    "db:push-local": "node scripts/turso-push-local.js",
+    "test": "node test-api.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.17.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2"
+  }
+}

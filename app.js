@@ -8,6 +8,8 @@ const STORAGE_KEYS = {
   views: 'finance.views.v1',
   settings: 'finance.settings.v1',
   seeded: 'finance.seeded.v1',
+  authToken: 'finance.auth.token.v1',
+  themeCache: 'finance.theme.cache.v1',
 };
 
 const CURRENCIES = {
@@ -213,8 +215,189 @@ function isMobileLayout() {
 }
 
 /* ==========================================================================
-   3. Хранилище (localStorage + fallback in-memory)
+   3. API-клиент (Node.js + Turso) с авторизацией и локальное хранилище
    ========================================================================== */
+function getCurrentPageForNext() {
+  const page = window.location.pathname.split('/').pop() || 'index.html';
+  return page + (window.location.search || '');
+}
+
+function redirectToAuth() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.authToken);
+    window.localStorage.removeItem(STORAGE_KEYS.operations);
+    window.localStorage.removeItem(STORAGE_KEYS.views);
+    window.localStorage.removeItem(STORAGE_KEYS.seeded);
+  } catch {}
+  const next = encodeURIComponent(getCurrentPageForNext());
+  window.location.replace(`auth.html?next=${next}`);
+}
+
+const api = {
+  connected: false,
+  engine: null,
+  baseUrl: '/api',
+
+  getToken() {
+    try {
+      return window.localStorage.getItem(STORAGE_KEYS.authToken);
+    } catch {
+      return null;
+    }
+  },
+
+  buildHeaders(hasBody = false) {
+    const headers = { Accept: 'application/json' };
+    const token = this.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (hasBody) headers['Content-Type'] = 'application/json';
+    return headers;
+  },
+
+  async probeAndBootstrap() {
+    const candidates = [];
+    const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    if (isHttp) {
+      candidates.push('/api');
+      if (window.location.port !== '3000') {
+        candidates.push('http://localhost:3000/api');
+      }
+    } else {
+      candidates.push('http://localhost:3000/api');
+    }
+
+    for (const base of candidates) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch(`${base}/bootstrap`, {
+          method: 'GET',
+          headers: this.buildHeaders(false),
+          credentials: 'include',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (res.status === 401) {
+          this.baseUrl = base;
+          redirectToAuth();
+          return { redirecting: true };
+        }
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.operations)) {
+            this.baseUrl = base;
+            this.connected = true;
+            this.engine = data.engine || 'sqlite';
+            return data;
+          }
+        }
+      } catch {
+        clearTimeout(timer);
+      }
+    }
+
+    this.connected = false;
+    this.engine = null;
+    return null;
+  },
+
+  async request(method, endpoint, body) {
+    if (!this.connected) return null;
+    const hasBody = body !== undefined;
+    const opts = {
+      method,
+      headers: this.buildHeaders(hasBody),
+      credentials: 'include',
+    };
+    if (hasBody) {
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(`${this.baseUrl}${endpoint}`, opts);
+    if (res.status === 401) {
+      redirectToAuth();
+      throw new Error('Сессия истекла, войдите снова');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data && data.error) || `Ошибка сервера (${res.status})`);
+    }
+    storage.lastSavedAt = Date.now();
+    updateFooterMeta();
+    return data;
+  },
+
+  sync(method, endpoint, body) {
+    if (!this.connected) return Promise.resolve(null);
+    return this.request(method, endpoint, body).catch((err) => {
+      console.error('[API Sync Error]', err);
+      showToast(err.message || 'Не удалось сохранить изменения на сервере', 'danger');
+      return null;
+    });
+  },
+
+  async logout() {
+    try {
+      await fetch(`${this.baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: this.buildHeaders(false),
+        credentials: 'include',
+      });
+    } catch {}
+    redirectToAuth();
+  },
+};
+
+function updateStorageFooterNotice() {
+  const infoP = document.querySelector('.footer-info > p:first-child');
+  if (!infoP) return;
+  if (api.connected) {
+    const dbText =
+      api.engine === 'turso'
+        ? 'облачной базе данных Turso (libSQL)'
+        : 'базе данных SQLite (libSQL) на сервере Node.js';
+    const userPrefix = state.user ? `Аккаунт: ${state.user.name} (${state.user.email}) · ` : '';
+    infoP.textContent = `${userPrefix}Данные изолированы и хранятся в ${dbText}.`;
+  }
+}
+
+function renderUserHeader() {
+  const actions = document.querySelector('.header-actions');
+  if (!actions) return;
+  const existing = document.getElementById('header-user-badge');
+  if (!state.user) {
+    if (existing) existing.remove();
+    return;
+  }
+
+  const initial = (state.user.name || state.user.email || '?').trim().charAt(0).toUpperCase();
+  const badge = existing || document.createElement('div');
+  badge.id = 'header-user-badge';
+  badge.className = 'user-badge';
+  badge.title = `${state.user.name} (${state.user.email})`;
+  badge.innerHTML = `
+    <span class="user-avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+    <span class="user-name">${escapeHtml(state.user.name)}</span>
+    <button type="button" id="header-logout-btn" class="user-logout-btn" title="Выйти из аккаунта" aria-label="Выйти из аккаунта">
+      <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+        <polyline points="16 17 21 12 16 7"/>
+        <line x1="21" y1="12" x2="9" y2="12"/>
+      </svg>
+      <span class="user-logout-text">Выйти</span>
+    </button>
+  `;
+
+  if (!existing) {
+    actions.appendChild(badge);
+  }
+  const logoutBtn = document.getElementById('header-logout-btn');
+  if (logoutBtn) {
+    logoutBtn.onclick = () => api.logout();
+  }
+}
+
 const storage = {
   available: true,
   lastSavedAt: null,
@@ -349,6 +532,7 @@ function buildSeedOperations() {
    5. Центральный State
    ========================================================================== */
 const state = {
+  user: null,
   operations: [],
   views: [],
   settings: { ...DEFAULT_SETTINGS },
@@ -382,7 +566,30 @@ const kpiAnimState = {
 /* ==========================================================================
    6. Загрузка и сохранение
    ========================================================================== */
-function loadInitialData() {
+async function loadInitialData() {
+  const remoteData = await api.probeAndBootstrap();
+  if (remoteData && remoteData.redirecting) {
+    return { redirecting: true };
+  }
+  if (remoteData) {
+    state.user = remoteData.user || null;
+    const s = remoteData.settings && typeof remoteData.settings === 'object' ? remoteData.settings : {};
+    state.settings = {
+      theme: s.theme === 'dark' ? 'dark' : 'light',
+      currency: CURRENCIES[s.currency] ? s.currency : 'RUB',
+    };
+    state.views = Array.isArray(remoteData.views) ? remoteData.views : [];
+    state.operations = Array.isArray(remoteData.operations) ? remoteData.operations : [];
+    storage.lastSavedAt = Date.now();
+
+    storage.writeRaw(STORAGE_KEYS.themeCache, state.settings.theme);
+    storage.available = true;
+    storage.checkBanner();
+    renderUserHeader();
+    updateStorageFooterNotice();
+    return { ok: true };
+  }
+
   const settingsRes = storage.readJSON(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
   if (!settingsRes.ok) {
     showToast('Повреждённые настройки сброшены', 'warning');
@@ -413,20 +620,33 @@ function loadInitialData() {
   }
 
   storage.checkBanner();
+  return { ok: true };
 }
 
 function persistOperations() {
-  storage.writeJSON(STORAGE_KEYS.operations, state.operations);
+  if (!api.connected) {
+    storage.writeJSON(STORAGE_KEYS.operations, state.operations);
+  } else {
+    storage.lastSavedAt = Date.now();
+  }
   updateFooterMeta();
 }
 
 function persistViews() {
-  storage.writeJSON(STORAGE_KEYS.views, state.views);
+  if (!api.connected) {
+    storage.writeJSON(STORAGE_KEYS.views, state.views);
+  } else {
+    storage.lastSavedAt = Date.now();
+  }
   updateFooterMeta();
 }
 
 function persistSettings() {
-  storage.writeJSON(STORAGE_KEYS.settings, state.settings);
+  storage.writeRaw(STORAGE_KEYS.themeCache, state.settings.theme);
+  if (!api.connected) {
+    storage.writeJSON(STORAGE_KEYS.settings, state.settings);
+  }
+  api.sync('PUT', '/settings', state.settings);
 }
 
 /* ==========================================================================
@@ -652,10 +872,12 @@ function animateKpiValue(el, key, targetMinor) {
 }
 
 function renderOverview(filteredOps) {
+  const balanceEl = document.getElementById('kpi-balance');
+  if (!balanceEl) return;
+
   const allTotals = calcTotals(state.operations);
   const filteredTotals = calcTotals(filteredOps);
 
-  const balanceEl = document.getElementById('kpi-balance');
   balanceEl.classList.toggle('kpi-value--expense', allTotals.balance < 0);
   animateKpiValue(balanceEl, 'balance', allTotals.balance);
 
@@ -704,6 +926,8 @@ function renderOverview(filteredOps) {
 
 function renderFilterSelects() {
   const catSelect = document.getElementById('filter-category');
+  const monthSelect = document.getElementById('filter-month');
+  if (!catSelect || !monthSelect) return;
   const prevCat = state.filters.category;
   const type = state.filters.type;
 
@@ -723,7 +947,6 @@ function renderFilterSelects() {
   state.filters.category = hasPrevCat ? prevCat : 'all';
   catSelect.value = state.filters.category;
 
-  const monthSelect = document.getElementById('filter-month');
   const prevMonth = state.filters.month;
   const monthsSet = new Set(state.operations.map((op) => op.date.slice(0, 7)));
   if (prevMonth !== 'all') monthsSet.add(prevMonth);
@@ -749,10 +972,11 @@ function renderFilterSelects() {
 }
 
 function renderLedger(filteredOps) {
-  const sorted = sortOperations(filteredOps);
   const tbody = document.getElementById('ledger-tbody');
   const tableWrap = document.getElementById('ledger-table-wrap');
   const emptyEl = document.getElementById('ledger-empty');
+  if (!tbody || !tableWrap || !emptyEl) return;
+  const sorted = sortOperations(filteredOps);
 
   // Сортировка в заголовках
   document.querySelectorAll('.sort-btn').forEach((btn) => {
@@ -872,10 +1096,10 @@ function updateBulkUI(visibleOps) {
 
   const count = state.selectedIds.size;
   const bulkBar = document.getElementById('bulk-bar');
+  const master = document.getElementById('select-all-checkbox');
+  if (!bulkBar || !master) return;
   bulkBar.hidden = count === 0;
   document.getElementById('bulk-count').textContent = `Выбрано: ${count}`;
-
-  const master = document.getElementById('select-all-checkbox');
   if (visibleOps.length === 0) {
     master.checked = false;
     master.indeterminate = false;
@@ -912,6 +1136,7 @@ function hideChartTooltip() {
 
 function renderDonut(filteredOps) {
   const container = document.getElementById('donut-container');
+  if (!container) return;
   const expenses = filteredOps.filter((op) => op.type === 'expense');
   if (expenses.length === 0) {
     container.innerHTML = '<p style="color:var(--ink-2);margin:12px 0;">Нет расходов за выбранный период</p>';
@@ -1032,6 +1257,7 @@ function renderDonut(filteredOps) {
 
 function renderBarChart() {
   const container = document.getElementById('barchart-container');
+  if (!container) return;
   const now = new Date();
   const months = [];
   for (let i = 5; i >= 0; i--) {
@@ -1118,6 +1344,7 @@ function renderBarChart() {
 
 function renderTopCategories(filteredOps) {
   const container = document.getElementById('top-categories-container');
+  if (!container) return;
   const expenses = filteredOps.filter((op) => op.type === 'expense');
   if (expenses.length === 0) {
     container.innerHTML = '<p style="color:var(--ink-2);margin:0;">Нет расходов за выбранный период</p>';
@@ -1157,6 +1384,7 @@ function renderTopCategories(filteredOps) {
 
 function renderViewsBar() {
   const listEl = document.getElementById('views-list');
+  if (!listEl) return;
   listEl.innerHTML = '';
 
   state.views.forEach((view, idx) => {
@@ -1191,6 +1419,7 @@ function renderViewsBar() {
       const [moved] = state.views.splice(fromIdx, 1);
       state.views.splice(toIdx, 0, moved);
       persistViews();
+      api.sync('PUT', '/views/reorder', { orderedIds: state.views.map((v) => v.id) });
       renderViewsBar();
     });
 
@@ -1408,6 +1637,7 @@ function buildOpForm(formEl, options = {}) {
       op.comment = commentVal;
       op.updatedAt = nowTs;
       persistOperations();
+      api.sync('PUT', `/operations/${encodeURIComponent(op.id)}`, op);
       renderAll();
       showToast(`Операция обновлена: ${formatMoney(amountMinor, state.settings.currency, { signed: true, type: currentType })}`, 'success');
       if (onSuccess) onSuccess(op);
@@ -1425,6 +1655,7 @@ function buildOpForm(formEl, options = {}) {
       state.operations.push(newOp);
       state.lastAddedId = newOp.id;
       persistOperations();
+      api.sync('POST', '/operations', newOp);
       renderAll();
 
       const label = currentType === 'income' ? 'Доход добавлен' : 'Расход добавлен';
@@ -1458,6 +1689,11 @@ function deleteOperations(ids) {
   state.operations = state.operations.filter((op) => !idSet.has(op.id));
   for (const id of idSet) state.selectedIds.delete(id);
   persistOperations();
+  if (removed.length === 1) {
+    api.sync('DELETE', `/operations/${encodeURIComponent(removed[0].id)}`);
+  } else {
+    api.sync('POST', '/operations/bulk-delete', { ids: removed.map((o) => o.id) });
+  }
   renderAll();
 
   state.undoPayload = removed;
@@ -1465,9 +1701,11 @@ function deleteOperations(ids) {
     duration: 6000,
     undoAction: () => {
       if (!state.undoPayload) return;
-      state.operations.push(...state.undoPayload);
+      const toRestore = state.undoPayload;
+      state.operations.push(...toRestore);
       state.undoPayload = null;
       persistOperations();
+      api.sync('POST', '/operations/restore', { operations: toRestore });
       renderAll();
       showToast('Удаление отменено', 'success');
     },
@@ -1488,6 +1726,7 @@ function duplicateOperation(id) {
   state.operations.push(copy);
   state.lastAddedId = copy.id;
   persistOperations();
+  api.sync('POST', '/operations', copy);
   renderAll();
   showToast(`Операция продублирована: ${orig.category}`, 'success');
 }
@@ -1780,8 +2019,10 @@ function setupEventListeners() {
     btn.addEventListener('click', () => {
       if (btn.dataset.export === 'json') exportJSON();
       else exportCSV();
-      exportMenu.hidden = true;
-      exportBtn.setAttribute('aria-expanded', 'false');
+      if (exportMenu && exportBtn) {
+        exportMenu.hidden = true;
+        exportBtn.setAttribute('aria-expanded', 'false');
+      }
     });
   });
 
@@ -1805,8 +2046,22 @@ function setupEventListeners() {
       'Сбросить демо-данные?',
       'Текущие операции будут удалены и заменены исходным набором демо-данных.',
       'Сбросить',
-      () => {
-        state.operations = buildSeedOperations();
+      async () => {
+        if (api.connected) {
+          try {
+            const res = await api.request('POST', '/demo/reset');
+            if (res && Array.isArray(res.operations)) {
+              state.operations = res.operations;
+            } else {
+              state.operations = buildSeedOperations();
+            }
+          } catch (err) {
+            showToast(err.message || 'Ошибка сброса демо-данных на сервере', 'danger');
+            return;
+          }
+        } else {
+          state.operations = buildSeedOperations();
+        }
         state.selectedIds.clear();
         persistOperations();
         storage.writeRaw(STORAGE_KEYS.seeded, '1');
@@ -1988,6 +2243,7 @@ function setupEventListeners() {
     state.views.push(view);
     state.activeViewId = view.id;
     persistViews();
+    api.sync('POST', '/views', view);
     addViewForm.hidden = true;
     addViewBtn.hidden = false;
     renderViewsBar();
@@ -2018,22 +2274,29 @@ function setupEventListeners() {
     } else if (action === 'move-left' && idx > 0) {
       [state.views[idx - 1], state.views[idx]] = [state.views[idx], state.views[idx - 1]];
       persistViews();
+      api.sync('PUT', '/views/reorder', { orderedIds: state.views.map((v) => v.id) });
       renderViewsBar();
     } else if (action === 'move-right' && idx < state.views.length - 1) {
       [state.views[idx + 1], state.views[idx]] = [state.views[idx], state.views[idx + 1]];
       persistViews();
+      api.sync('PUT', '/views/reorder', { orderedIds: state.views.map((v) => v.id) });
       renderViewsBar();
     } else if (action === 'delete') {
       const removedView = state.views.splice(idx, 1)[0];
       if (state.activeViewId === id) state.activeViewId = null;
       persistViews();
+      api.sync('DELETE', `/views/${encodeURIComponent(removedView.id)}`);
       renderViewsBar();
       showToast(`Вид «${removedView.name}» удалён`, 'info', {
         duration: 6000,
-        undoAction: () => {
+        undoAction: async () => {
           state.views.splice(idx, 0, removedView);
           persistViews();
           renderViewsBar();
+          if (api.connected) {
+            await api.sync('POST', '/views', { ...removedView, position: idx });
+            await api.sync('PUT', '/views/reorder', { orderedIds: state.views.map((v) => v.id) });
+          }
         },
       });
     }
@@ -2076,6 +2339,7 @@ function setupEventListeners() {
     }
     closeModal();
     persistOperations();
+    api.sync('POST', '/operations/import', { mode: 'merge', operations: incoming });
     renderAll();
     showToast(`Добавлено операций: ${added}`, 'success');
   });
@@ -2092,6 +2356,7 @@ function setupEventListeners() {
         state.operations = incoming;
         state.selectedIds.clear();
         persistOperations();
+        api.sync('POST', '/operations/import', { mode: 'replace', operations: incoming });
         renderAll();
         showToast(`Импортировано операций: ${incoming.length}`, 'success');
       }
@@ -2136,7 +2401,9 @@ function setupEventListeners() {
       focusOrOpenAddForm();
     } else if (e.key === '/') {
       e.preventDefault();
-      document.getElementById('filter-search').focus();
+      const searchEl = document.getElementById('filter-search');
+      if (searchEl) searchEl.focus();
+      else window.location.href = 'transactions.html';
     }
   });
 
@@ -2164,7 +2431,9 @@ function setupEventListeners() {
 /* ==========================================================================
    16. Инициализация
    ========================================================================== */
-function init() {
+async function init() {
+  document.body.classList.add('is-auth-pending');
+
   const dateLabelEl = document.getElementById('current-date-label');
   if (dateLabelEl) {
     const dateLabel = new Intl.DateTimeFormat('ru-RU', {
@@ -2176,9 +2445,13 @@ function init() {
     dateLabelEl.textContent = dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
   }
 
-  loadInitialData();
+  // Быстро применяем кэшированную тему до ответа сервера, чтобы избежать мигания
+  const cachedTheme = storage.getRaw(STORAGE_KEYS.themeCache);
+  if (cachedTheme === 'dark' || cachedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', cachedTheme);
+  }
 
-  // Apply month filter passed via URL (from analytics bar click)
+  // Применяем фильтр месяца из URL (при клике по столбцу в аналитике)
   try {
     const params = new URLSearchParams(window.location.search);
     const monthParam = params.get('month');
@@ -2189,6 +2462,10 @@ function init() {
     }
   } catch {}
 
+  const loadRes = await loadInitialData();
+  if (loadRes && loadRes.redirecting) return;
+
+  document.body.classList.remove('is-auth-pending');
   setupEventListeners();
   renderAll();
 }
