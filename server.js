@@ -39,20 +39,20 @@ function createApp(options = {}) {
   // Безопасная раздача только публичных файлов фронтенда (без доступа к .env, data/*.db и серверному коду)
   const rootDir = __dirname;
   const publicFiles = new Map([
-    ['/', 'index.html'],
-    ['/index.html', 'index.html'],
-    ['/transactions.html', 'transactions.html'],
-    ['/analytics.html', 'analytics.html'],
-    ['/auth.html', 'auth.html'],
-    ['/login', 'auth.html'],
-    ['/auth.js', 'auth.js'],
-    ['/style.css', 'style.css'],
-    ['/app.js', 'app.js'],
+    ['/', path.join(rootDir, 'index.html')],
+    ['/index.html', path.join(rootDir, 'index.html')],
+    ['/transactions.html', path.join(rootDir, 'transactions.html')],
+    ['/analytics.html', path.join(rootDir, 'analytics.html')],
+    ['/auth.html', path.join(rootDir, 'auth.html')],
+    ['/login', path.join(rootDir, 'auth.html')],
+    ['/auth.js', path.join(rootDir, 'auth.js')],
+    ['/style.css', path.join(rootDir, 'style.css')],
+    ['/app.js', path.join(rootDir, 'app.js')],
   ]);
 
   app.get([...publicFiles.keys()], (req, res) => {
-    const fileName = publicFiles.get(req.path);
-    res.sendFile(path.join(rootDir, fileName));
+    const filePath = publicFiles.get(req.path);
+    res.sendFile(filePath);
   });
 
   // 404 для неизвестных API-маршрутов

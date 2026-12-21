@@ -68,7 +68,7 @@ function extractRequestToken(req) {
 
 function setSessionCookie(res, token) {
   const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',

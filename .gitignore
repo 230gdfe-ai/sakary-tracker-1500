@@ -3,6 +3,7 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 .env
-.env.*
+.env*
 !.env.example
 .vercel/
+.vercel
